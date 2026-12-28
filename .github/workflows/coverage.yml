@@ -4,8 +4,8 @@ on:
   push:
   pull_request:
   schedule:
-    # Every 14 days at 00:00 UTC
-    - cron: "0 0 * * *"
+    # Weekly on Mondays at 00:00 UTC
+    - cron: "0 0 * * 1"
 
 jobs:
   build:

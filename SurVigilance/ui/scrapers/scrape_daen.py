@@ -78,19 +78,33 @@ def scrape_daen_sb(
                 message=f"Opening DAEN (TGA) medicines search (Attempt {attempt + 1})\n",
             )
 
-            with SB(uc=True, headless=headless) as sb:
+            with SB(headless=headless) as sb:
                 sb.open(url)
 
                 try:
                     sb.scroll_into_view("input#termsCondition")
-                    sb.click_if_visible("input#termsCondition", timeout=5)
+                    sb.click_if_visible("input#termsCondition", timeout=20)
                 except Exception:  # pragma: no cover
                     pass
 
                 outer_iframe = "div#reportContainer iframe"
                 sb.wait_for_element_present(outer_iframe, timeout=60)
+                try:
+                    sb.wait_for_element_not_visible("#loading", timeout=60)
+                except Exception:  # pragma: no cover
+                    pass
+                sb.scroll_into_view(outer_iframe)
+
+                table_vc = (
+                    '//visual-container[.//*[contains(., "MedDRA system organ class")] '
+                    'and .//*[contains(., "MedDRA reaction term")]]/transform'
+                )
+
                 with sb.frame_switch(outer_iframe):
-                    inner_iframe = 'iframe[name="visual-sandbox"]'
+                    sb.wait_for_element_present(table_vc, timeout=60)
+                    sb.sleep(5)
+
+                    inner_iframe = 'iframe.visual-sandbox, iframe[name="visual-sandbox"]'
                     sb.wait_for_element_present(inner_iframe, timeout=60)
                     with sb.frame_switch(inner_iframe):
                         search_box = 'input[placeholder*="Search"]'
@@ -100,28 +114,32 @@ def scrape_daen_sb(
                         sb.press_keys(search_box, Keys.ENTER)
 
                     try:
-                        sb.wait_for_element(
-                            '//*[@id="pvExplorationHost"]/div/div/exploration/div/explore-canvas/div/div[2]/div/div[2]/div[2]/visual-container-repeat/visual-container[34]/transform'
-                        )
+                        sb.wait_for_element(table_vc, timeout=60)
                         sb.sleep(10)
-                        sb.scroll_into_view(
-                            '//*[@id="pvExplorationHost"]/div/div/exploration/div/explore-canvas/div/div[2]/div/div[2]/div[2]/visual-container-repeat/visual-container[34]/transform'
-                        )
+                        sb.scroll_into_view(table_vc)
 
-                        row = '//*[@id="pvExplorationHost"]/div/div/exploration/div/explore-canvas/div/div[2]/div/div[2]/div[2]/visual-container-repeat/visual-container[34]/transform/div/div[3]/div/div/visual-modern/div/div/div[2]/div[1]/div[2]'
+                        row = f"{table_vc}//visual-modern"
                         sb.click(row)
                         sb.sleep(1)
 
-                        options_menu = '//*[@id="pvExplorationHost"]/div/div/exploration/div/explore-canvas/div/div[2]/div/div[2]/div[2]/visual-container-repeat/visual-container[34]/transform/div/visual-container-header/div/div/div/visual-container-options-menu'
+                        options_menu = f"{table_vc}//visual-container-options-menu"
                         sb.click(options_menu)
                         sb.sleep(1)
 
-                        export_btn = '//*[@id="1"]'
-                        sb.click(export_btn)
+                        export_btn = 'button[data-testid="pbimenu-item.Export data"]'
+                        if sb.is_element_visible(export_btn):
+                            sb.click(export_btn)
+                        else:
+                            sb.click('//*[@id="1"]')
                         sb.sleep(1)
 
-                        confirm_btn = '//*[@id="mat-mdc-dialog-0"]/div/div/export-data-dialog/mat-dialog-actions/button[1]'
-                        sb.click(confirm_btn)
+                        confirm_btn = 'button[data-testid="export-btn"]'
+                        if sb.is_element_visible(confirm_btn):
+                            sb.click(confirm_btn)
+                        else:
+                            sb.click(
+                                '//*[@id="mat-mdc-dialog-0"]/div/div/export-data-dialog/mat-dialog-actions/button[1]'
+                            )
 
                     except Exception as e:  # pragma: no cover  # pragma: no cover
                         _emit("log", message=f"Export initiation failed: {e}")
@@ -141,6 +159,7 @@ def scrape_daen_sb(
                                 os.path.join(stray_dir, f)
                                 for f in os.listdir(stray_dir)
                                 if not f.endswith(".crdownload")
+                                   and not f.endswith(".lock")
                                    and not f.startswith(".")
                             ]
                             if entries:
